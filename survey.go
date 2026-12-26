@@ -9,6 +9,12 @@ import (
 	"time"
 )
 
+// 対話プロンプトはテストで端末を用意できないため、呼び出しを差し替えられるようにしておく
+var (
+	surveyAsk    = survey.Ask
+	surveyAskOne = survey.AskOne
+)
+
 // projectOptionNames はプロジェクト選択肢の表示名と、Id を取得できなかったプロジェクトの数を返す
 func projectOptionNames(projects []Project) (names []string, missingIdCount int) {
 	names = make([]string, len(projects))
@@ -97,7 +103,7 @@ func askOneProjectId(projects []Project) (projectId string) {
 	}
 	answers := map[string]interface{}{}
 
-	err := survey.Ask(qs, &answers)
+	err := surveyAsk(qs, &answers)
 	if err != nil {
 		log.Fatal(err.Error())
 	}
@@ -115,7 +121,7 @@ func askOneContentType(itemTypes []string) string {
 		Options: itemTypes,
 		Default: itemTypes[0],
 	}
-	survey.AskOne(typeQuestion, &selectedType)
+	_ = surveyAskOne(typeQuestion, &selectedType)
 
 	return selectedType
 }
@@ -137,7 +143,7 @@ func askContentNumber(contentType string, contents []Content) string {
 		},
 	}
 	answers := map[string]interface{}{}
-	err := survey.Ask(qs, &answers)
+	err := surveyAsk(qs, &answers)
 	if err != nil {
 		log.Fatal(err.Error())
 	}
@@ -151,7 +157,7 @@ func askTextFieldValue(fieldName string) string {
 	prompt := &survey.Input{
 		Message: fieldName,
 	}
-	survey.AskOne(prompt, &input)
+	_ = surveyAskOne(prompt, &input)
 
 	return input
 }
@@ -165,7 +171,7 @@ func askDateFieldValue(fieldName string) string {
 		},
 	}
 	answers := map[string]interface{}{}
-	err := survey.Ask(qs, &answers)
+	err := surveyAsk(qs, &answers)
 	if err != nil {
 		log.Fatal(err.Error())
 	}
@@ -183,7 +189,7 @@ func askNumberFieldValue(fieldName string) float64 {
 	}
 
 	answers := map[string]interface{}{}
-	err := survey.Ask(qs, &answers)
+	err := surveyAsk(qs, &answers)
 	if err != nil {
 		log.Fatal(err.Error())
 	}
@@ -204,7 +210,7 @@ func askOneSelectFieldValue(fieldName string, options []Option) string {
 		},
 	}
 	answers := map[string]interface{}{}
-	err := survey.Ask(qs, &answers)
+	err := surveyAsk(qs, &answers)
 	if err != nil {
 		log.Fatal(err.Error())
 	}

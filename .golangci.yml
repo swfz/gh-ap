@@ -19,11 +19,6 @@ linters:
       # GraphQL の動作確認用スクリプト置き場。ビルド・テスト対象外
       - _sandbox
     rules:
-      # 対話プロンプトのエラー処理は survey.go のロジック切り出し(#55)で扱う
-      - path: survey.go
-        linters:
-          - errcheck
-        text: survey.AskOne
       # バリデーションのエラー文はプロンプト上にそのまま表示される文言のため、句読点を含めて維持する
       - path: survey.go
         linters:

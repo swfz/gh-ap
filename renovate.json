@@ -15,5 +15,24 @@
     "enabled": true,
     "labels": ["security", "renovate"]
   },
-  "labels": ["renovate"]
+  "labels": ["renovate"],
+  "packageRules": [
+    {
+      "description": "GitHub Actions の digest 更新は CI が green なら自動マージする",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["digest"],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": true
+    },
+    {
+      "description": "Go モジュールの minor / patch 更新は CI が green なら自動マージする(major と Go 本体のバージョンは対象外)",
+      "matchManagers": ["gomod"],
+      "matchDatasources": ["go"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": true
+    }
+  ]
 }

@@ -242,10 +242,14 @@ type options struct {
 	prNo          int
 	projectName   string
 	projectNumber int
+	repo          string
 	fields        fieldFlags
 }
 
 func run(opts options, gqlclient GQLClient, restClient RESTClient, getRepository func() Repository, prompter interactivePrompter, out io.Writer) error {
+	if err := validateRepoFormat(opts.repo); err != nil {
+		return err
+	}
 	if opts.projectName != "" && opts.projectNumber != 0 {
 		return errors.New("-project and -project-id cannot be used together")
 	}
@@ -273,19 +277,22 @@ func run(opts options, gqlclient GQLClient, restClient RESTClient, getRepository
 
 	var content Content
 	if opts.issueNo != 0 {
-		content = ghContent("Issue", strconv.Itoa(opts.issueNo))
+		content = ghContent("Issue", strconv.Itoa(opts.issueNo), opts.repo)
 	} else if opts.prNo != 0 {
-		content = ghContent("PullRequest", strconv.Itoa(opts.prNo))
+		content = ghContent("PullRequest", strconv.Itoa(opts.prNo), opts.repo)
 	} else {
 		itemTypes := []string{"Current PullRequest", "PullRequest", "Issue"}
+		if opts.repo != "" {
+			itemTypes = []string{"PullRequest", "Issue"}
+		}
 		selectedType := prompter.askContentType(itemTypes)
 
 		if selectedType == "Current PullRequest" {
 			content = ghCurrentPullRequest()
 		} else {
-			contentList := ghContentList(selectedType)
+			contentList := ghContentList(selectedType, opts.repo)
 			number := prompter.askContentNumber(selectedType, contentList)
-			content = ghContent(selectedType, number)
+			content = ghContent(selectedType, number, opts.repo)
 		}
 	}
 	itemId := addProject(gqlclient, projectId, content.Id)
@@ -305,6 +312,8 @@ func main() {
 	flag.IntVar(&opts.prNo, "pr", 0, "PullRequest Number")
 	flag.StringVar(&opts.projectName, "project", "", "Project Name")
 	flag.IntVar(&opts.projectNumber, "project-id", 0, "Project Number (the number shown in the project URL)")
+	flag.StringVar(&opts.repo, "R", "", "Select another repository using the OWNER/REPO format")
+	flag.StringVar(&opts.repo, "repo", "", "Select another repository using the OWNER/REPO format")
 	flag.Var(&opts.fields, "field", "Field value in 'FieldName=Value' format (can be specified multiple times)")
 	flag.Parse()
 
@@ -317,7 +326,8 @@ func main() {
 		log.Fatal(err)
 	}
 
-	if err := run(opts, gqlclient, restClient, ghRepository, surveyInteractivePrompter, os.Stdout); err != nil {
+	getRepo := func() Repository { return ghRepository(opts.repo) }
+	if err := run(opts, gqlclient, restClient, getRepo, surveyInteractivePrompter, os.Stdout); err != nil {
 		log.Fatal(err)
 	}
 }

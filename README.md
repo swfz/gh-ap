@@ -12,6 +12,8 @@ gh ap
 
 ```bash
 gh ap --help
+  -R string
+        Select another repository using the OWNER/REPO format
   -field value
         Field value in 'FieldName=Value' format (can be specified multiple times)
   -issue int
@@ -22,6 +24,14 @@ gh ap --help
         Project Name
   -project-id int
         Project Number (the number shown in the project URL)
+  -repo string
+        Select another repository using the OWNER/REPO format
+```
+
+- Specified Repository(Optional)
+
+```bash
+gh ap -R owner/repo -pr ${pullRequestNumber}
 ```
 
 - Specified Issue Number(Optional)

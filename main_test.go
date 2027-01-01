@@ -813,4 +813,64 @@ func TestRun(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("-R 指定時は不正形式を API 呼び出し前に拒否する", func(t *testing.T) {
+		calls := fakeGhContent(t)
+		client := runGQLClient("PVT_1")
+		rest := &mockRESTClient{login: "testuser"}
+
+		err := run(options{repo: "invalid-repo", projectNumber: 1, prNo: 10}, client, rest, repo, noInteractionPrompter(t), &bytes.Buffer{})
+
+		if err == nil || !strings.Contains(err.Error(), "OWNER/REPO") {
+			t.Errorf("expected OWNER/REPO error, got %v", err)
+		}
+		if len(*calls) != 0 || len(client.queryCalls) != 0 || len(rest.paths) != 0 {
+			t.Errorf("no calls should be made: gh=%d query=%d rest=%d", len(*calls), len(client.queryCalls), len(rest.paths))
+		}
+	})
+
+	t.Run("-R 指定時は対象リポジトリの PR を取得する", func(t *testing.T) {
+		calls := fakeGhContent(t)
+		client := runGQLClient("PVT_1")
+
+		err := run(options{repo: "swfz/other", projectNumber: 1, prNo: 34}, client, &mockRESTClient{login: "testuser"}, repo, noInteractionPrompter(t), &bytes.Buffer{})
+
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		assertArgs(t, calls, []string{"pr", "view", "34", "--json", "id,number,title", "-R", "swfz/other"})
+		assertMutateCall(t, client, 0, "Assign")
+	})
+
+	t.Run("-R 指定の対話モードでは Current PullRequest を選択肢から除外し -R を付与する", func(t *testing.T) {
+		calls := fakeGhContent(t)
+		client := runGQLClient("")
+		p := noInteractionPrompter(t)
+		var gotItemTypes []string
+		p.askProject = func(projects []Project) string { return "PVT_selected" }
+		p.askContentType = func(itemTypes []string) string {
+			gotItemTypes = itemTypes
+			return "Issue"
+		}
+		p.askContentNumber = func(contentType string, contents []Content) string {
+			return strconv.Itoa(contents[0].Number)
+		}
+
+		err := run(options{repo: "swfz/other"}, client, &mockRESTClient{login: "testuser"}, repo, p, &bytes.Buffer{})
+
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		wantTypes := []string{"PullRequest", "Issue"}
+		if !reflect.DeepEqual(gotItemTypes, wantTypes) {
+			t.Errorf("itemTypes: got %v, want %v", gotItemTypes, wantTypes)
+		}
+		wantCalls := [][]string{
+			{"issue", "list", "--limit", "50", "--json", "id,number,title", "-R", "swfz/other"},
+			{"issue", "view", "7", "--json", "id,number,title", "-R", "swfz/other"},
+		}
+		if !reflect.DeepEqual(*calls, wantCalls) {
+			t.Errorf("gh args: got %v, want %v", *calls, wantCalls)
+		}
+	})
 }

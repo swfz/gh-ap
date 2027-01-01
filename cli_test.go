@@ -68,11 +68,35 @@ func assertJSONPanic(t *testing.T, v interface{}) {
 	}
 }
 
+func TestValidateRepoFormat(t *testing.T) {
+	tests := []struct {
+		name    string
+		repo    string
+		wantErr bool
+	}{
+		{name: "空文字は許可", repo: "", wantErr: false},
+		{name: "OWNER/REPO 形式は許可", repo: "swfz/gh-ap", wantErr: false},
+		{name: "スラッシュなしはエラー", repo: "gh-ap", wantErr: true},
+		{name: "owner が空はエラー", repo: "/gh-ap", wantErr: true},
+		{name: "repo が空はエラー", repo: "swfz/", wantErr: true},
+		{name: "スラッシュが複数あるとエラー", repo: "a/b/c", wantErr: true},
+		{name: "空白を含むとエラー", repo: "swfz/gh ap", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateRepoFormat(tt.repo)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("validateRepoFormat(%q) error = %v, wantErr %v", tt.repo, err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestGhRepository(t *testing.T) {
 	t.Run("JSON をパースする", func(t *testing.T) {
 		calls := fakeGh(t, `{"name":"gh-ap","owner":{"id":"O_1","login":"swfz"},"isInOrganization":true}`, nil)
 
-		repository := ghRepository()
+		repository := ghRepository("")
 
 		assertArgs(t, calls, []string{"repo", "view", "--json", "name,owner,isInOrganization"})
 		want := orgRepositoryWithId("gh-ap", "O_1", "swfz")
@@ -81,16 +105,28 @@ func TestGhRepository(t *testing.T) {
 		}
 	})
 
+	t.Run("repo 指定時は引数に渡す", func(t *testing.T) {
+		calls := fakeGh(t, `{"name":"other","owner":{"id":"O_1","login":"swfz"},"isInOrganization":true}`, nil)
+
+		repository := ghRepository("swfz/other")
+
+		assertArgs(t, calls, []string{"repo", "view", "swfz/other", "--json", "name,owner,isInOrganization"})
+		want := orgRepositoryWithId("other", "O_1", "swfz")
+		if !reflect.DeepEqual(repository, want) {
+			t.Errorf("got %+v, want %+v", repository, want)
+		}
+	})
+
 	t.Run("実行エラーは logFatal", func(t *testing.T) {
 		fakeGh(t, "", errors.New("not a git repository"))
 
-		assertFatal(t, recoverValue(func() { ghRepository() }), "not a git repository")
+		assertFatal(t, recoverValue(func() { ghRepository("") }), "not a git repository")
 	})
 
 	t.Run("不正な JSON は panic", func(t *testing.T) {
 		fakeGh(t, "not json", nil)
 
-		assertJSONPanic(t, recoverValue(func() { ghRepository() }))
+		assertJSONPanic(t, recoverValue(func() { ghRepository("") }))
 	})
 }
 
@@ -131,16 +167,19 @@ func TestGhContent(t *testing.T) {
 	tests := []struct {
 		name        string
 		contentType string
+		repo        string
 		wantArgs    []string
 	}{
 		{name: "Issue は issue view", contentType: "Issue", wantArgs: []string{"issue", "view", "5", "--json", "id,number,title"}},
 		{name: "PullRequest は pr view", contentType: "PullRequest", wantArgs: []string{"pr", "view", "5", "--json", "id,number,title"}},
+		{name: "repo 指定時は -R を付与する (Issue)", contentType: "Issue", repo: "swfz/other", wantArgs: []string{"issue", "view", "5", "--json", "id,number,title", "-R", "swfz/other"}},
+		{name: "repo 指定時は -R を付与する (PullRequest)", contentType: "PullRequest", repo: "swfz/other", wantArgs: []string{"pr", "view", "5", "--json", "id,number,title", "-R", "swfz/other"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			calls := fakeGh(t, `{"id":"I_5","number":5,"title":"five"}`, nil)
 
-			content := ghContent(tt.contentType, "5")
+			content := ghContent(tt.contentType, "5", tt.repo)
 
 			assertArgs(t, calls, tt.wantArgs)
 			want := Content{Id: "I_5", Number: 5, Title: "five"}
@@ -153,13 +192,13 @@ func TestGhContent(t *testing.T) {
 	t.Run("実行エラーは種類つきのメッセージで logFatal", func(t *testing.T) {
 		fakeGh(t, "", errors.New("exit status 1"))
 
-		assertFatal(t, recoverValue(func() { ghContent("Issue", "999") }), "Error: not found Issue")
+		assertFatal(t, recoverValue(func() { ghContent("Issue", "999", "") }), "Error: not found Issue")
 	})
 
 	t.Run("不正な JSON は panic", func(t *testing.T) {
 		fakeGh(t, "[]", nil)
 
-		assertJSONPanic(t, recoverValue(func() { ghContent("PullRequest", "1") }))
+		assertJSONPanic(t, recoverValue(func() { ghContent("PullRequest", "1", "") }))
 	})
 }
 
@@ -167,16 +206,18 @@ func TestGhContentList(t *testing.T) {
 	tests := []struct {
 		name        string
 		contentType string
+		repo        string
 		wantArgs    []string
 	}{
 		{name: "Issue は issue list", contentType: "Issue", wantArgs: []string{"issue", "list", "--limit", "50", "--json", "id,number,title"}},
 		{name: "PullRequest は pr list", contentType: "PullRequest", wantArgs: []string{"pr", "list", "--limit", "50", "--json", "id,number,title"}},
+		{name: "repo 指定時は -R を付与する", contentType: "Issue", repo: "swfz/other", wantArgs: []string{"issue", "list", "--limit", "50", "--json", "id,number,title", "-R", "swfz/other"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			calls := fakeGh(t, `[{"id":"I_1","number":1,"title":"one"},{"id":"I_2","number":2,"title":"two"}]`, nil)
 
-			contents := ghContentList(tt.contentType)
+			contents := ghContentList(tt.contentType, tt.repo)
 
 			assertArgs(t, calls, tt.wantArgs)
 			want := []Content{{Id: "I_1", Number: 1, Title: "one"}, {Id: "I_2", Number: 2, Title: "two"}}
@@ -189,12 +230,12 @@ func TestGhContentList(t *testing.T) {
 	t.Run("実行エラーは logFatal", func(t *testing.T) {
 		fakeGh(t, "", errors.New("exit status 1"))
 
-		assertFatal(t, recoverValue(func() { ghContentList("Issue") }), "exit status 1")
+		assertFatal(t, recoverValue(func() { ghContentList("Issue", "") }), "exit status 1")
 	})
 
 	t.Run("不正な JSON は panic", func(t *testing.T) {
 		fakeGh(t, "{}", nil)
 
-		assertJSONPanic(t, recoverValue(func() { ghContentList("Issue") }))
+		assertJSONPanic(t, recoverValue(func() { ghContentList("Issue", "") }))
 	})
 }
